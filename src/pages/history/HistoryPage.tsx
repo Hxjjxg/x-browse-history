@@ -23,6 +23,7 @@ import {
 import { getDayGroupLabel, PAGE_TYPE_LABELS } from '../../shared/utils/format';
 import { HistoryCard } from './components/HistoryCard';
 import { SettingsModal } from './components/SettingsModal';
+import { openShareCardModal } from '../../core/screenshot/shareCardModal';
 
 type DateRangeFilter = 'all' | 'today' | '7d' | '30d';
 type ReplyFilter = 'all' | 'posts' | 'replies' | 'articles';
@@ -355,6 +356,7 @@ export default function HistoryPage() {
                       onToggleStar={(id) => HistoryRepository.toggleStar(id)}
                       onDelete={(id) => HistoryRepository.deleteRecord(id)}
                       onPreviewImage={setPreviewImage}
+                      onScreenshot={(rec) => openShareCardModal(rec, 'light')}
                     />
                   ))}
                 </div>

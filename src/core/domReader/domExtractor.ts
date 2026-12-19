@@ -126,9 +126,10 @@ export class DomExtractor {
 
   static extractTweetFromElement(
     articleElement: Element,
-    origin: string = 'https://x.com'
+    origin: string = 'https://x.com',
+    options?: { allowAds?: boolean }
   ): ExtractedTweet | null {
-    if (this.isAdvertisement(articleElement)) return null;
+    if (!options?.allowAds && this.isAdvertisement(articleElement)) return null;
 
     const quoteContainer = this.findQuoteContainer(articleElement);
     const isInsideQuote = (el: Element | null): boolean =>

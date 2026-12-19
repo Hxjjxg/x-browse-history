@@ -1,10 +1,12 @@
 import { HistoryObserver } from '../../core/domReader/historyObserver';
+import { ShareMenuInjector } from '../../core/screenshot/shareMenuInjector';
 import { loadSettings, subscribeSettings } from '../../shared/settings';
 import type { ViewedTweetPayload } from '../../shared/types';
 
 const pendingQueue: ViewedTweetPayload[] = [];
 let flushTimer: number | null = null;
 let observer: HistoryObserver | null = null;
+let shareMenuInjector: ShareMenuInjector | null = null;
 
 function flushQueue(): void {
   if (flushTimer !== null) {
@@ -61,6 +63,9 @@ async function bootstrap(): Promise<void> {
   const settings = await loadSettings();
   observer = new HistoryObserver(settings, enqueueViewed, openHistoryPage);
   observer.start();
+
+  shareMenuInjector = new ShareMenuInjector();
+  shareMenuInjector.start();
 
   if (settings.persistRecordedMark) {
     hydrateRecentRecordedIds();

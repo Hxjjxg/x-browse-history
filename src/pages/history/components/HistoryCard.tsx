@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   BadgeCheck,
   Bookmark,
+  Camera,
   Clock,
   ExternalLink,
   Eye,
@@ -29,10 +30,11 @@ interface HistoryCardProps {
   onToggleStar: (id: string) => void;
   onDelete: (id: string) => void;
   onPreviewImage: (url: string) => void;
+  onScreenshot: (record: HistoryRecord) => void;
 }
 
 export const HistoryCard: React.FC<HistoryCardProps> = React.memo(
-  ({ record, onAuthorClick, onToggleStar, onDelete, onPreviewImage }) => {
+  ({ record, onAuthorClick, onToggleStar, onDelete, onPreviewImage, onScreenshot }) => {
     const [expanded, setExpanded] = useState(false);
     const [avatarFailed, setAvatarFailed] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
@@ -306,6 +308,15 @@ export const HistoryCard: React.FC<HistoryCardProps> = React.memo(
           </div>
 
           <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => onScreenshot(record)}
+              title="生成 X 风格截图卡片"
+              className="p-1.5 rounded-lg text-zinc-500 hover:text-sky-400 hover:bg-white/6 transition-colors cursor-pointer"
+            >
+              <Camera size={14} />
+            </button>
+
             <button
               type="button"
               onClick={() => onToggleStar(record.id)}
