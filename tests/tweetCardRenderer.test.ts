@@ -32,4 +32,22 @@ describe('tweetCardRenderer helpers', () => {
       expect(Array.from(line).length).toBeLessThanOrEqual(10);
     }
   });
+
+  it('prevents Chinese closing punctuation from starting a new line alone', () => {
+    const mockCtx = {
+      measureText(str: string) {
+        return { width: Array.from(str).length * 20 };
+      },
+    } as unknown as CanvasRenderingContext2D;
+
+    const lines = wrapCanvasText(
+      mockCtx,
+      '只要网络够好，一台廉价笔记本加一台高配主机，不就相当于拥有了一台超高配的移动电脑吗？',
+      420 // 21 chars — exact boundary where "，" used to wrap onto next line
+    );
+
+    for (const line of lines) {
+      expect(line).not.toMatch(/^[，。、；：！？]/);
+    }
+  });
 });

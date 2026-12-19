@@ -253,6 +253,8 @@ export function wrapCanvasText(
     let wordBuf = '';
 
     const isAsciiWordChar = (ch: string) => /[A-Za-z0-9_@#:/.?&=%+-]/.test(ch);
+    const isLineStartForbiddenPunct = (ch: string) =>
+      /^[，。、；：！？）》」』】…—·,.!?;:\)\]\}"'’”]$/.test(ch);
 
     for (const ch of chars) {
       if (isAsciiWordChar(ch)) {
@@ -262,7 +264,12 @@ export function wrapCanvasText(
           tokens.push(wordBuf);
           wordBuf = '';
         }
-        tokens.push(ch);
+        // Keep closing/trailing punctuation attached to the preceding token so lines never start with "，" or "。"
+        if (isLineStartForbiddenPunct(ch) && tokens.length > 0 && tokens[tokens.length - 1] !== ' ') {
+          tokens[tokens.length - 1] += ch;
+        } else {
+          tokens.push(ch);
+        }
       }
     }
     if (wordBuf) tokens.push(wordBuf);
@@ -389,9 +396,10 @@ export async function renderTweetShareCard(
   if (articleTitle && bodyText.startsWith(articleTitle)) {
     bodyText = bodyText.slice(articleTitle.length).trim();
   }
-  // Keep card scannable for super long X Articles while preserving generous content
-  if (bodyText.length > 900) {
-    bodyText = `${bodyText.slice(0, 895).trimEnd()}…`;
+  // Only cap at browser canvas safety ceiling so expanded long posts render in full without truncation
+  const MAX_SAFE_BODY_CHARS = 12000;
+  if (bodyText.length > MAX_SAFE_BODY_CHARS) {
+    bodyText = `${bodyText.slice(0, MAX_SAFE_BODY_CHARS - 1).trimEnd()}…`;
   }
 
   // Measurement scratch canvas
@@ -447,7 +455,11 @@ export async function renderTweetShareCard(
     y += articleTitleLines.length * ARTICLE_TITLE_LINE_H;
   }
 
-  // 4. Body text block
+  // 4. Body text block (guard against exceeding Chrome's 16384px max safe canvas height)
+  const MAX_SAFE_BODY_LINES = 200;
+  if (bodyLines.length > MAX_SAFE_BODY_LINES) {
+    bodyLines = [...bodyLines.slice(0, MAX_SAFE_BODY_LINES - 1), `${bodyLines[MAX_SAFE_BODY_LINES - 1]}…`];
+  }
   if (bodyLines.length > 0) {
     y += articleTitleLines.length > 0 ? 24 : 36;
     for (const line of bodyLines) {

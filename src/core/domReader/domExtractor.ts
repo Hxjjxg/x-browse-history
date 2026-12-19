@@ -451,11 +451,17 @@ export class DomExtractor {
       }
     }
 
-    // 2. Standard tweetText (outside quoteContainer)
-    const tweetTextEl = Array.from(articleElement.querySelectorAll('[data-testid="tweetText"]')).find(
+    // 2. Standard tweetText (outside quoteContainer; merge multiple blocks if expanded long post splits nodes)
+    const rawTweetTextEls = Array.from(articleElement.querySelectorAll('[data-testid="tweetText"]')).filter(
       (el) => !(quoteContainer && quoteContainer.contains(el))
     );
-    const standardText = tweetTextEl ? this.readCleanText(tweetTextEl).trim() : '';
+    const topTweetTextEls = rawTweetTextEls.filter(
+      (el) => !rawTweetTextEls.some((other) => other !== el && other.contains(el))
+    );
+    const standardText = topTweetTextEls
+      .map((el) => this.readCleanText(el).trim())
+      .filter(Boolean)
+      .join('\n\n');
 
     // 3. 2026 X Article Preview Card (used in Home, Profile, and /articles feeds — has NO tweetText!)
     const articlePreview = this.extractArticlePreviewCard(articleElement, quoteContainer);

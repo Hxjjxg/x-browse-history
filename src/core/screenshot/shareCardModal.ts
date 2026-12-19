@@ -91,8 +91,8 @@ export function openShareCardModal(
     }
     .sheet {
       width: 100%;
-      max-width: 440px;
-      max-height: 92vh;
+      max-width: 456px;
+      max-height: 94vh;
       overflow-y: auto;
       border-radius: 26px;
       background: ${isSheetDark ? '#16181C' : '#FFFFFF'};
@@ -151,18 +151,22 @@ export function openShareCardModal(
       border-radius: 20px;
       padding: 20px;
       display: flex;
+      flex-direction: column;
       align-items: center;
-      justify-content: center;
-      min-height: 220px;
-      max-height: 52vh;
-      overflow: auto;
+      justify-content: flex-start;
+      min-height: 200px;
+      max-height: 58vh;
+      overflow-y: auto;
+      overflow-x: hidden;
       position: relative;
     }
     .preview-img {
       width: 100%;
-      max-width: 356px;
+      max-width: 372px;
       height: auto;
+      flex-shrink: 0;
       display: block;
+      margin: 0 auto;
       border-radius: 14px;
       filter: drop-shadow(0 6px 20px rgba(15, 20, 25, 0.10));
       transition: opacity 0.15s ease;
