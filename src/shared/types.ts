@@ -34,6 +34,8 @@ export interface ExtractedTweet {
   text: string;
   isTruncated: boolean;
   isLongform: boolean;
+  isArticle?: boolean;
+  articleTitle?: string;
   publishedAt?: number;
   media: MediaItem[];
   quotedTweet?: QuotedTweet;

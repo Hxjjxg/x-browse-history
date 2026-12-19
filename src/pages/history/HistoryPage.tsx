@@ -25,7 +25,7 @@ import { HistoryCard } from './components/HistoryCard';
 import { SettingsModal } from './components/SettingsModal';
 
 type DateRangeFilter = 'all' | 'today' | '7d' | '30d';
-type ReplyFilter = 'all' | 'posts' | 'replies';
+type ReplyFilter = 'all' | 'posts' | 'replies' | 'articles';
 type SortMode = 'lastViewedAt' | 'visitCount' | 'totalDwellMs' | 'publishedAt';
 
 const PAGE_FILTER_OPTIONS: Array<{ value: PageContextType | 'all'; label: string }> = [
@@ -82,6 +82,7 @@ export default function HistoryPage() {
       const isReply = Boolean(r.isReply || r.replyFlag === 1 || r.replyToUser || r.parentTweetId);
       if (replyFilter === 'posts' && isReply) return false;
       if (replyFilter === 'replies' && !isReply) return false;
+      if (replyFilter === 'articles' && !r.isArticle) return false;
 
       if (dateRange === 'today' && r.lastViewedAt < startOfToday.getTime()) return false;
       if (dateRange === '7d' && r.lastViewedAt < now - 7 * 86_400_000) return false;
@@ -251,9 +252,10 @@ export default function HistoryPage() {
               onChange={(e) => setReplyFilter(e.target.value as ReplyFilter)}
               className="h-10 px-3 rounded-xl bg-zinc-900 border border-white/10 text-xs text-zinc-200 focus:outline-none"
             >
-              <option value="all">主帖 + 回复</option>
+              <option value="all">全部类型</option>
               <option value="posts">仅看主帖</option>
               <option value="replies">仅看回复</option>
+              <option value="articles">仅看文章</option>
             </select>
 
             <div className="inline-flex items-center gap-1 h-10 px-2.5 rounded-xl bg-zinc-900 border border-white/10 text-xs text-zinc-300">

@@ -37,6 +37,8 @@ export const HistoryRepository = {
             text: keepText,
             isTruncated: keepText === tweet.text ? tweet.isTruncated : existing.isTruncated,
             isLongform: tweet.isLongform || existing.isLongform,
+            isArticle: Boolean(tweet.isArticle || existing.isArticle),
+            articleTitle: tweet.articleTitle || existing.articleTitle,
             publishedAt: tweet.publishedAt ?? existing.publishedAt,
             media: keepMedia,
             hasMedia: keepMedia.length > 0 ? 1 : 0,

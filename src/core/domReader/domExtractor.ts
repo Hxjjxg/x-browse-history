@@ -114,8 +114,11 @@ export class DomExtractor {
     // 2. Author info (handle, name, avatar, verified, numeric ID)
     const author = this.extractAuthor(articleElement, tweetUrl, quoteContainer);
 
-    // 3. Clean text extraction (X Article / Longform / standard tweetText)
-    const { text, isLongform, isTruncated } = this.extractText(articleElement, quoteContainer);
+    // 3. Clean text extraction (X Article full view / preview card / Longform / standard tweetText)
+    const { text, isLongform, isTruncated, isArticle, articleTitle } = this.extractText(
+      articleElement,
+      quoteContainer
+    );
 
     // 4. Media extraction (photos incl. ScrollSnap carousels, videos, GIFs)
     const media = this.extractMedia(articleElement, quoteContainer);
@@ -166,7 +169,7 @@ export class DomExtractor {
       ['view', 'views', '查看', '浏览']
     );
 
-    if (!text && media.length === 0 && !quotedTweet && !cardTitle) {
+    if (!text && !articleTitle && media.length === 0 && !quotedTweet && !cardTitle) {
       return null;
     }
 
@@ -181,6 +184,8 @@ export class DomExtractor {
       text,
       isTruncated,
       isLongform,
+      isArticle,
+      articleTitle,
       publishedAt,
       media,
       quotedTweet,
@@ -360,11 +365,17 @@ export class DomExtractor {
   private static extractText(
     articleElement: Element,
     quoteContainer: Element | null
-  ): { text: string; isLongform: boolean; isTruncated: boolean } {
+  ): {
+    text: string;
+    isLongform: boolean;
+    isTruncated: boolean;
+    isArticle?: boolean;
+    articleTitle?: string;
+  } {
     const isNotQuote = (el: Element | null): boolean =>
       !!(el && !(quoteContainer && quoteContainer.contains(el)));
 
-    // 1. X Article / Longform
+    // 1. X Article Full Read View (/status/<id>)
     const articleReadView = articleElement.querySelector('[data-testid="twitterArticleReadView"]');
     if (isNotQuote(articleReadView) && articleReadView) {
       const titleEl = articleReadView.querySelector('[data-testid="twitter-article-title"]');
@@ -372,10 +383,17 @@ export class DomExtractor {
       const blocks = Array.from(articleReadView.querySelectorAll('[data-text="true"]'))
         .map((el) => this.readCleanText(el).trim())
         .filter(Boolean);
-      const body = blocks.length > 0 ? blocks.join('\n\n') : this.readCleanText(articleReadView).trim();
+      const body =
+        blocks.length > 0 ? blocks.join('\n\n') : this.readCleanText(articleReadView).trim();
       const combined = title && !body.startsWith(title) ? `${title}\n\n${body}` : body || title;
       if (combined) {
-        return { text: combined, isLongform: true, isTruncated: false };
+        return {
+          text: combined,
+          isLongform: true,
+          isTruncated: false,
+          isArticle: true,
+          articleTitle: title || undefined,
+        };
       }
     }
 
@@ -384,9 +402,10 @@ export class DomExtractor {
       const fragments = Array.from(longformEl.querySelectorAll('[data-text="true"]'))
         .map((el) => this.readCleanText(el).trim())
         .filter(Boolean);
-      const text = fragments.length > 0 ? fragments.join('\n\n') : this.readCleanText(longformEl).trim();
+      const text =
+        fragments.length > 0 ? fragments.join('\n\n') : this.readCleanText(longformEl).trim();
       if (text) {
-        return { text, isLongform: true, isTruncated: false };
+        return { text, isLongform: true, isTruncated: false, isArticle: true };
       }
     }
 
@@ -396,7 +415,7 @@ export class DomExtractor {
         .map((el) => this.readCleanText(el).trim())
         .filter(Boolean);
       if (fragments.length > 0) {
-        return { text: fragments.join('\n\n'), isLongform: true, isTruncated: false };
+        return { text: fragments.join('\n\n'), isLongform: true, isTruncated: false, isArticle: true };
       }
     }
 
@@ -404,17 +423,97 @@ export class DomExtractor {
     const tweetTextEl = Array.from(articleElement.querySelectorAll('[data-testid="tweetText"]')).find(
       (el) => !(quoteContainer && quoteContainer.contains(el))
     );
+    const standardText = tweetTextEl ? this.readCleanText(tweetTextEl).trim() : '';
 
-    const text = tweetTextEl ? this.readCleanText(tweetTextEl).trim() : '';
+    // 3. 2026 X Article Preview Card (used in Home, Profile, and /articles feeds — has NO tweetText!)
+    const articlePreview = this.extractArticlePreviewCard(articleElement, quoteContainer);
+    if (articlePreview) {
+      const parts = [standardText, articlePreview.articleTitle, articlePreview.excerpt].filter(
+        Boolean
+      );
+      return {
+        text: parts.join('\n\n'),
+        isLongform: true,
+        isTruncated: true,
+        isArticle: true,
+        articleTitle: articlePreview.articleTitle,
+      };
+    }
+
     const hasShowMore = Array.from(
       articleElement.querySelectorAll('[data-testid="tweet-text-show-more-link"]')
     ).some((el) => !(quoteContainer && quoteContainer.contains(el)));
 
     return {
-      text,
-      isLongform: text.length > 400,
+      text: standardText,
+      isLongform: standardText.length > 400,
       isTruncated: hasShowMore,
     };
+  }
+
+  /**
+   * Extract title & excerpt from 2026 X Article preview cards (both with and without cover image).
+   */
+  private static extractArticlePreviewCard(
+    articleElement: Element,
+    quoteContainer: Element | null
+  ): { articleTitle?: string; excerpt?: string } | null {
+    const isNotQuote = (el: Element | null): boolean =>
+      !!(el && !(quoteContainer && quoteContainer.contains(el)));
+
+    const coverEl = articleElement.querySelector('[data-testid="article-cover-image"]');
+    const badgeEl = Array.from(
+      articleElement.querySelectorAll(
+        '[role="img"][aria-label="文章"], [role="img"][aria-label="Article"], [role="img"][aria-label="記事"]'
+      )
+    ).find((el) => isNotQuote(el));
+
+    const anchor = (isNotQuote(coverEl) ? coverEl : null) || badgeEl;
+    if (!anchor) return null;
+
+    // Walk up from anchor to the largest card container that does NOT swallow User-Name or action group
+    let cardRoot: Element | null = anchor.parentElement;
+    let bestTexts: string[] = [];
+
+    while (cardRoot && cardRoot !== articleElement) {
+      if (
+        cardRoot.querySelector('[data-testid="User-Name"]') ||
+        cardRoot.querySelector('[role="group"]')
+      ) {
+        break;
+      }
+
+      const candidateBlocks = Array.from(cardRoot.querySelectorAll('div[dir="auto"]')).filter(
+        (el) =>
+          !el.closest('[data-testid="User-Name"]') &&
+          !el.closest('[role="group"]') &&
+          !el.closest('[data-testid="article-cover-image"]') &&
+          !el.closest('[role="img"]') &&
+          !(quoteContainer && quoteContainer.contains(el))
+      );
+      if (candidateBlocks.length > 0) {
+        // Keep only leaf-most dir="auto" blocks (avoid nested duplicates)
+        const leafBlocks = candidateBlocks.filter(
+          (el) => !candidateBlocks.some((other) => other !== el && el.contains(other))
+        );
+        const texts = leafBlocks
+          .map((el) => this.readCleanText(el).trim())
+          .filter((t) => t.length > 0 && !/^(文章|Article|記事)$/i.test(t));
+
+        if (texts.length >= bestTexts.length && texts.length > 0) {
+          bestTexts = texts;
+        }
+      }
+      cardRoot = cardRoot.parentElement;
+    }
+
+    if (bestTexts.length > 0) {
+      const [articleTitle, ...rest] = bestTexts;
+      const excerpt = rest.join('\n\n') || undefined;
+      return { articleTitle, excerpt };
+    }
+
+    return null;
   }
 
   /**
@@ -553,6 +652,7 @@ export class DomExtractor {
 
     const imageSelectors = [
       '[data-testid="tweetPhoto"] img',
+      '[data-testid="article-cover-image"] img',
       '[data-testid="ScrollSnap-SwipeableList"] img[src*="pbs.twimg.com/media"]',
       'img[src*="pbs.twimg.com/media"]',
     ];
@@ -571,11 +671,17 @@ export class DomExtractor {
 
         const largeUrl = this.upgradeMediaUrl(src);
         const alt = img.getAttribute('alt') || undefined;
+        const isGenericAlt =
+          !alt ||
+          alt === 'Image' ||
+          alt === '图像' ||
+          alt === '文章封面图片' ||
+          alt === 'Article cover image';
         media.push({
           type: 'image',
           url: largeUrl,
           previewUrl: src,
-          alt: alt && alt !== 'Image' && alt !== '图像' ? alt : undefined,
+          alt: isGenericAlt ? undefined : alt,
         });
       }
     }
@@ -653,27 +759,37 @@ export class DomExtractor {
         break;
       }
     }
-    if (!el) return 0;
+    const escapedKws = keywords.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+    const labelRegex = new RegExp(
+      `(\\d[\\d,.]*\\s*[KMB万亿]?)\\s*(?:次)?\\s*(?:${escapedKws})`,
+      'i'
+    );
 
-    const label = el.getAttribute('aria-label') || '';
-    if (label) {
-      // 2026 X aria-label examples:
-      // "22 回复。回复", "10 次转帖。转帖", "92 喜欢次数。喜欢", "168 书签。加入书签",
-      // "1,234 likes", "3.4K reposts", "2.7万 查看"
-      const escapedKws = keywords.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
-      const labelRegex = new RegExp(
-        `(\\d[\\d,.]*\\s*[KMB万亿]?)\\s*(?:次)?\\s*(?:${escapedKws})`,
-        'i'
-      );
-      const match = label.match(labelRegex);
-      if (match) {
-        return this.parseCompactNumber(match[1]);
+    if (el) {
+      const label = el.getAttribute('aria-label') || '';
+      if (label) {
+        const match = label.match(labelRegex);
+        if (match) {
+          return this.parseCompactNumber(match[1]);
+        }
+      }
+
+      const visibleText = el.textContent?.trim() || '';
+      if (visibleText) {
+        return this.parseCompactNumber(visibleText);
       }
     }
 
-    const visibleText = el.textContent?.trim() || '';
-    if (visibleText) {
-      return this.parseCompactNumber(visibleText);
+    // Fallback: X action bar group summary aria-label (e.g. "7 回复、28 次转帖、128 喜欢、236 书签")
+    const groupEl = Array.from(articleElement.querySelectorAll('[role="group"][aria-label]')).find(
+      (node) => !(quoteContainer && quoteContainer.contains(node))
+    );
+    const groupLabel = groupEl?.getAttribute('aria-label') || '';
+    if (groupLabel) {
+      const match = groupLabel.match(labelRegex);
+      if (match) {
+        return this.parseCompactNumber(match[1]);
+      }
     }
 
     return 0;

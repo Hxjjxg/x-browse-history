@@ -30,7 +30,7 @@ export class HistoryObserver {
   private intersectionObserver: IntersectionObserver | null = null;
   private observedArticles = new WeakSet<Element>();
   private activeViews = new Map<Element, ActiveViewEntry>();
-  private sessionRecordedIds = new Map<string, number>();
+  private sessionRecordedIds = new Map<string, { recordedAt: number; textLen: number }>();
 
   private scanTimer: number | null = null;
   private urlCheckTimer: number | null = null;
@@ -136,18 +136,24 @@ export class HistoryObserver {
 
   private setupIntersectionObserver(): void {
     const threshold = Math.max(0.1, Math.min(0.95, this.settings.minVisibleRatio));
+    const thresholds = Array.from(new Set([0, 0.05, 0.15, threshold, 0.75])).sort((a, b) => a - b);
     this.intersectionObserver = new IntersectionObserver(
       (entries) => {
+        const minVisiblePx = Math.min(260, Math.max(120, window.innerHeight * 0.35));
         for (const entry of entries) {
           const article = entry.target;
-          if (entry.isIntersecting && entry.intersectionRatio >= threshold) {
+          // Tall X Articles / long threads can exceed 3x viewport height so intersectionRatio stays < 0.35
+          const isVisiblyReadable =
+            entry.isIntersecting &&
+            (entry.intersectionRatio >= threshold || entry.intersectionRect.height >= minVisiblePx);
+          if (isVisiblyReadable) {
             this.handleArticleEnter(article);
           } else {
             this.handleArticleLeave(article);
           }
         }
       },
-      { threshold: [0, threshold, 0.75] }
+      { threshold: thresholds }
     );
   }
 
@@ -228,20 +234,25 @@ export class HistoryObserver {
     }
 
     const now = Date.now();
-    const lastSeen = this.sessionRecordedIds.get(tweet.id) || 0;
+    const prevMeta = this.sessionRecordedIds.get(tweet.id);
     const dwellMs = Math.max(this.settings.minDwellMs, now - entry.startedAt);
 
     // Mark visual stripe immediately
     entry.article.setAttribute('data-xbh-recorded', 'true');
     entry.committed = true;
 
-    // Cooldown check: still allow update if text grew (e.g., user clicked "Show more")
-    if (now - lastSeen < this.reVisitCooldownMs) {
+    // Cooldown check: still allow immediate update if text grew significantly
+    // (e.g., user clicked from X Article preview card into full article, or expanded "Show more")
+    const textGrew = prevMeta ? tweet.text.length > prevMeta.textLen + 20 : false;
+    if (prevMeta && now - prevMeta.recordedAt < this.reVisitCooldownMs && !textGrew) {
       return;
     }
 
-    const isNewInSession = !this.sessionRecordedIds.has(tweet.id);
-    this.sessionRecordedIds.set(tweet.id, now);
+    const isNewInSession = !prevMeta;
+    this.sessionRecordedIds.set(tweet.id, {
+      recordedAt: now,
+      textLen: Math.max(tweet.text.length, prevMeta?.textLen || 0),
+    });
     if (isNewInSession) {
       this.sessionCount += 1;
       this.renderFloatingBadge();

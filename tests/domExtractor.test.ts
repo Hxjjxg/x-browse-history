@@ -184,6 +184,88 @@ describe('DomExtractor (2026 X DOM fixtures)', () => {
     const tweet = DomExtractor.extractTweetFromElement(article, 'https://x.com');
     expect(tweet).not.toBeNull();
     expect(tweet!.isLongform).toBe(true);
+    expect(tweet!.isArticle).toBe(true);
+    expect(tweet!.articleTitle).toBe('Deep Dive into 2026 X');
     expect(tweet!.text).toBe('Deep Dive into 2026 X\n\nParagraph one.\n\nParagraph two.');
+  });
+
+  it('extracts 2026 X Article preview cards both WITH and WITHOUT cover image, plus group bookmark count', () => {
+    const withCover = parseArticle(`
+      <article data-testid="tweet">
+        <div data-testid="Tweet-User-Avatar">
+          <div data-testid="UserAvatar-Container-mylifcc">
+            <img src="https://pbs.twimg.com/profile_images/2034239213487681536/2gjQXlXx_bigger.jpg" />
+          </div>
+        </div>
+        <div data-testid="User-Name">
+          <a href="/mylifcc"><span>lifcc</span></a>
+          <a href="/mylifcc"><span>@mylifcc</span></a>
+          <a href="/mylifcc/status/2115713700674064579"><time datetime="2026-10-29T07:53:48.000Z">10月29日</time></a>
+        </div>
+        <div>
+          <div data-testid="article-cover-image">
+            <img alt="文章封面图片" src="https://pbs.twimg.com/media/HVxu2NiaEAAu1rL?format=jpg&amp;name=900x900" />
+            <div aria-label="文章" role="img"><span>文章</span></div>
+          </div>
+          <div>
+            <div><div dir="auto"><span>别再盲目堆砌多 Agent 了</span></div></div>
+            <div dir="auto"><span>过去一年里，AI 工程圈几乎达成了一种“政治正确”...</span></div>
+          </div>
+        </div>
+        <div aria-label="7 回复、28 次转帖、128 喜欢、236 书签" role="group">
+          <button data-testid="reply" aria-label="7 回复。回复">7</button>
+          <button data-testid="retweet" aria-label="28 次转帖。转帖">28</button>
+          <button data-testid="like" aria-label="128 喜欢次数。喜欢">128</button>
+          <button data-testid="bookmark" aria-label="书签"></button>
+        </div>
+      </article>
+    `);
+
+    const parsedCover = DomExtractor.extractTweetFromElement(withCover, 'https://x.com');
+    expect(parsedCover).not.toBeNull();
+    expect(parsedCover!.isArticle).toBe(true);
+    expect(parsedCover!.articleTitle).toBe('别再盲目堆砌多 Agent 了');
+    expect(parsedCover!.text).toContain('别再盲目堆砌多 Agent 了');
+    expect(parsedCover!.text).toContain('过去一年里，AI 工程圈');
+    expect(parsedCover!.media).toHaveLength(1);
+    expect(parsedCover!.media[0].url).toBe(
+      'https://pbs.twimg.com/media/HVxu2NiaEAAu1rL?format=jpg&name=large'
+    );
+    expect(parsedCover!.bookmarkCount).toBe(236);
+
+    const withoutCover = parseArticle(`
+      <article data-testid="tweet">
+        <div data-testid="User-Name">
+          <a href="/mylifcc"><span>lifcc</span></a>
+          <a href="/mylifcc"><span>@mylifcc</span></a>
+          <a href="/mylifcc/status/2101886982712697262"><time datetime="2026-09-21T04:11:22.000Z">9月21日</time></a>
+        </div>
+        <div>
+          <div>
+            <div>
+              <div><div aria-label="文章" role="img"><span>文章</span></div></div>
+              <div dir="auto"><span>Anthropic 比 OpenAI 贵了 1130 亿美元，这笔估值账怎么算？</span></div>
+            </div>
+            <div dir="auto"><span>做 Claude 的公司，估值比做 ChatGPT 的公司还高？...</span></div>
+          </div>
+        </div>
+        <div aria-label="10 回复、6 次转帖、8 喜欢、6 书签" role="group">
+          <button data-testid="reply" aria-label="10 回复。回复">10</button>
+          <button data-testid="retweet" aria-label="6 次转帖。转帖">6</button>
+          <button data-testid="like" aria-label="8 喜欢次数。喜欢">8</button>
+          <button data-testid="bookmark" aria-label="书签"></button>
+        </div>
+      </article>
+    `);
+
+    const parsedNoCover = DomExtractor.extractTweetFromElement(withoutCover, 'https://x.com');
+    expect(parsedNoCover).not.toBeNull();
+    expect(parsedNoCover!.id).toBe('2101886982712697262');
+    expect(parsedNoCover!.isArticle).toBe(true);
+    expect(parsedNoCover!.articleTitle).toBe(
+      'Anthropic 比 OpenAI 贵了 1130 亿美元，这笔估值账怎么算？'
+    );
+    expect(parsedNoCover!.text).toContain('做 Claude 的公司，估值比做 ChatGPT 的公司还高？');
+    expect(parsedNoCover!.bookmarkCount).toBe(6);
   });
 });

@@ -37,7 +37,15 @@ export const HistoryCard: React.FC<HistoryCardProps> = React.memo(
     const [avatarFailed, setAvatarFailed] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
 
-    const isLong = record.text.length > 260;
+    const displayBody = React.useMemo(() => {
+      if (!record.articleTitle) return record.text;
+      if (record.text.startsWith(record.articleTitle)) {
+        return record.text.slice(record.articleTitle.length).trim();
+      }
+      return record.text;
+    }, [record.articleTitle, record.text]);
+
+    const isLong = displayBody.length > 260;
 
     const handleDeleteClick = (e: React.MouseEvent) => {
       e.stopPropagation();
@@ -112,9 +120,14 @@ export const HistoryCard: React.FC<HistoryCardProps> = React.memo(
           </div>
         </div>
 
-        {/* Social Context / Reply To */}
-        {(record.socialContext || record.isReply || record.replyToUser) && (
+        {/* Social Context / Reply / Article Badges */}
+        {(record.socialContext || record.isReply || record.replyToUser || record.isArticle) && (
           <div className="text-xs text-zinc-500 flex flex-wrap items-center gap-2 -mt-1">
+            {record.isArticle && (
+              <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 text-[10px] font-semibold">
+                X 文章
+              </span>
+            )}
             {record.isReply && (
               <span className="px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300 border border-violet-500/25 text-[10px] font-semibold">
                 回复
@@ -135,10 +148,22 @@ export const HistoryCard: React.FC<HistoryCardProps> = React.memo(
           </div>
         )}
 
+        {/* Article Headline */}
+        {record.articleTitle && (
+          <a
+            href={record.tweetUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-base font-extrabold text-white leading-snug hover:text-sky-300 transition-colors"
+          >
+            {record.articleTitle}
+          </a>
+        )}
+
         {/* Tweet Text */}
-        {record.text && (
+        {displayBody && (
           <div className="text-[14.5px] leading-relaxed text-zinc-200 whitespace-pre-wrap break-words">
-            <p className={!expanded && isLong ? 'line-clamp-5' : undefined}>{record.text}</p>
+            <p className={!expanded && isLong ? 'line-clamp-5' : undefined}>{displayBody}</p>
             <div className="flex items-center gap-3 mt-1.5">
               {isLong && (
                 <button
@@ -156,7 +181,9 @@ export const HistoryCard: React.FC<HistoryCardProps> = React.memo(
                   rel="noopener noreferrer"
                   className="text-xs text-zinc-500 hover:text-sky-400"
                 >
-                  原帖含“显示更多”，前往 X 查看完整内容 ↗
+                  {record.isArticle
+                    ? '当前为文章摘要，前往 X 阅读完整文章 ↗'
+                    : '原帖含“显示更多”，前往 X 查看完整内容 ↗'}
                 </a>
               )}
             </div>

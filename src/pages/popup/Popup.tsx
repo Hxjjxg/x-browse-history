@@ -161,6 +161,11 @@ export default function Popup() {
                   {item.authorName}
                 </span>
                 <span className="text-[11px] text-zinc-500 truncate">@{item.authorHandle}</span>
+                {item.isArticle && (
+                  <span className="px-1 py-0.2 rounded bg-emerald-500/15 text-emerald-300 text-[9px] font-semibold shrink-0">
+                    文章
+                  </span>
+                )}
                 {item.isReply && (
                   <span className="px-1 py-0.2 rounded bg-violet-500/15 text-violet-300 text-[9px] font-semibold shrink-0">
                     回复
