@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "X Browse History",
+  "version": "1.0.0",
+  "description": "Lightweight DOM-only browsing history recorder & timeline search for X (Twitter).",
+  "icons": {
+    "128": "icon.png"
+  },
+  "action": {
+    "default_popup": "src/pages/popup/index.html",
+    "default_icon": {
+      "32": "icon.png"
+    }
+  },
+  "options_ui": {
+    "page": "src/pages/history/index.html",
+    "open_in_tab": true
+  },
+  "background": {
+    "service_worker": "src/pages/background/index.ts",
+    "type": "module"
+  },
+  "permissions": [
+    "storage",
+    "unlimitedStorage"
+  ],
+  "host_permissions": [
+    "https://x.com/*",
+    "https://twitter.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://x.com/*",
+        "https://twitter.com/*"
+      ],
+      "js": [
+        "src/pages/content/index.ts"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

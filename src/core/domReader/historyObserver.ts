@@ -1,0 +1,319 @@
+import { DomExtractor } from './domExtractor';
+import { classifyPageContext, shouldRecordOnPage } from './pageContext';
+import type { HistorySettings, ViewedTweetPayload } from '../../shared/types';
+
+interface ActiveViewEntry {
+  article: Element;
+  startedAt: number;
+  timerId: number | null;
+  committed: boolean;
+}
+
+const STYLE_ID = 'x-browse-history-styles';
+const BADGE_ID = 'x-browse-history-floating-pill';
+
+/**
+ * DOM + Viewport History Observer for X (2026 UI)
+ *
+ * Improvements over ThatTweet's original DomObserver:
+ * - Uses IntersectionObserver + dwell timer so only posts actually scrolled into view are recorded
+ * - Tracks dwell duration and SPA page transitions
+ * - Uses a subtle theme-aware left stripe instead of a boxy 2px blue outline
+ * - Places compact status pill at bottom-left to avoid X's 2026 bottom-right Grok + Chat buttons
+ */
+export class HistoryObserver {
+  private settings: HistorySettings;
+  private onRecorded: (payload: ViewedTweetPayload) => void;
+  private onOpenHistory: () => void;
+
+  private mutationObserver: MutationObserver | null = null;
+  private intersectionObserver: IntersectionObserver | null = null;
+  private observedArticles = new WeakSet<Element>();
+  private activeViews = new Map<Element, ActiveViewEntry>();
+  private sessionRecordedIds = new Map<string, number>();
+
+  private scanTimer: number | null = null;
+  private urlCheckTimer: number | null = null;
+  private lastHref = '';
+  private sessionCount = 0;
+
+  // Cooldown so hovering slightly in/out doesn't spam visit logs within 30s
+  private readonly reVisitCooldownMs = 30_000;
+
+  constructor(
+    settings: HistorySettings,
+    onRecorded: (payload: ViewedTweetPayload) => void,
+    onOpenHistory: () => void
+  ) {
+    this.settings = settings;
+    this.onRecorded = onRecorded;
+    this.onOpenHistory = onOpenHistory;
+  }
+
+  start(): void {
+    if (!document.body) {
+      window.requestAnimationFrame(() => this.start());
+      return;
+    }
+
+    this.lastHref = window.location.href;
+    this.injectStyles();
+    this.renderFloatingBadge();
+
+    if (!this.settings.enabled) return;
+
+    this.setupIntersectionObserver();
+    this.attachArticles();
+
+    this.mutationObserver = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        if (m.addedNodes.length > 0) {
+          this.scheduleAttach();
+          break;
+        }
+      }
+    });
+    this.mutationObserver.observe(document.body, { childList: true, subtree: true });
+
+    // Watch SPA URL transitions on X
+    this.urlCheckTimer = window.setInterval(() => {
+      if (window.location.href !== this.lastHref) {
+        this.lastHref = window.location.href;
+        this.scheduleAttach();
+      }
+    }, 600);
+  }
+
+  stop(): void {
+    if (this.mutationObserver) {
+      this.mutationObserver.disconnect();
+      this.mutationObserver = null;
+    }
+    if (this.intersectionObserver) {
+      this.intersectionObserver.disconnect();
+      this.intersectionObserver = null;
+    }
+    if (this.scanTimer !== null) {
+      window.clearTimeout(this.scanTimer);
+      this.scanTimer = null;
+    }
+    if (this.urlCheckTimer !== null) {
+      window.clearInterval(this.urlCheckTimer);
+      this.urlCheckTimer = null;
+    }
+    for (const entry of this.activeViews.values()) {
+      if (entry.timerId !== null) window.clearTimeout(entry.timerId);
+    }
+    this.activeViews.clear();
+  }
+
+  updateSettings(next: HistorySettings): void {
+    const wasEnabled = this.settings.enabled;
+    const ratioChanged = this.settings.minVisibleRatio !== next.minVisibleRatio;
+    this.settings = next;
+
+    this.injectStyles();
+    this.renderFloatingBadge();
+
+    if (!next.enabled && wasEnabled) {
+      this.stop();
+      this.renderFloatingBadge();
+      return;
+    }
+
+    if (next.enabled && !wasEnabled) {
+      this.observedArticles = new WeakSet<Element>();
+      this.start();
+      return;
+    }
+
+    if (next.enabled && ratioChanged) {
+      this.stop();
+      this.observedArticles = new WeakSet<Element>();
+      this.start();
+    }
+  }
+
+  private setupIntersectionObserver(): void {
+    const threshold = Math.max(0.1, Math.min(0.95, this.settings.minVisibleRatio));
+    this.intersectionObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const article = entry.target;
+          if (entry.isIntersecting && entry.intersectionRatio >= threshold) {
+            this.handleArticleEnter(article);
+          } else {
+            this.handleArticleLeave(article);
+          }
+        }
+      },
+      { threshold: [0, threshold, 0.75] }
+    );
+  }
+
+  private scheduleAttach(): void {
+    if (this.scanTimer !== null) window.clearTimeout(this.scanTimer);
+    this.scanTimer = window.setTimeout(() => {
+      this.attachArticles();
+    }, 200);
+  }
+
+  private attachArticles(): void {
+    if (!this.intersectionObserver || !this.settings.enabled) return;
+    const articles = document.querySelectorAll('article[data-testid="tweet"]');
+    for (const article of articles) {
+      if (!this.observedArticles.has(article)) {
+        this.observedArticles.add(article);
+        this.intersectionObserver.observe(article);
+      }
+    }
+  }
+
+  private handleArticleEnter(article: Element): void {
+    if (!this.settings.enabled) return;
+    if (this.activeViews.has(article)) return;
+
+    const context = classifyPageContext(window.location.href);
+    const isMainStatusPage = context.pageType === 'status';
+    const dwellMs = isMainStatusPage ? Math.min(250, this.settings.minDwellMs) : this.settings.minDwellMs;
+
+    const viewEntry: ActiveViewEntry = {
+      article,
+      startedAt: Date.now(),
+      timerId: null,
+      committed: false,
+    };
+
+    viewEntry.timerId = window.setTimeout(() => {
+      viewEntry.timerId = null;
+      this.commitArticleView(viewEntry);
+    }, Math.max(100, dwellMs));
+
+    this.activeViews.set(article, viewEntry);
+  }
+
+  private handleArticleLeave(article: Element): void {
+    const entry = this.activeViews.get(article);
+    if (!entry) return;
+    if (entry.timerId !== null) {
+      window.clearTimeout(entry.timerId);
+      entry.timerId = null;
+    }
+    this.activeViews.delete(article);
+  }
+
+  private commitArticleView(entry: ActiveViewEntry): void {
+    if (entry.committed || !document.contains(entry.article)) return;
+
+    const context = classifyPageContext(window.location.href);
+    const tweet = DomExtractor.extractTweetFromElement(entry.article, window.location.origin);
+    if (!tweet) return;
+
+    if (!shouldRecordOnPage(tweet.id, context, this.settings.recordStatusReplies)) {
+      return;
+    }
+
+    const now = Date.now();
+    const lastSeen = this.sessionRecordedIds.get(tweet.id) || 0;
+    const dwellMs = Math.max(this.settings.minDwellMs, now - entry.startedAt);
+
+    // Mark visual stripe immediately
+    entry.article.setAttribute('data-xbh-recorded', 'true');
+    entry.committed = true;
+
+    // Cooldown check: still allow update if text grew (e.g., user clicked "Show more")
+    if (now - lastSeen < this.reVisitCooldownMs) {
+      return;
+    }
+
+    const isNewInSession = !this.sessionRecordedIds.has(tweet.id);
+    this.sessionRecordedIds.set(tweet.id, now);
+    if (isNewInSession) {
+      this.sessionCount += 1;
+      this.renderFloatingBadge();
+    }
+
+    this.onRecorded({
+      tweet,
+      viewedAt: now,
+      dwellMs,
+      pageType: context.pageType,
+      pageUrl: context.pageUrl,
+    });
+  }
+
+  private injectStyles(): void {
+    let style = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
+    if (!style) {
+      style = document.createElement('style');
+      style.id = STYLE_ID;
+      document.head.appendChild(style);
+    }
+
+    style.textContent = this.settings.showHighlightStripe
+      ? `
+        article[data-testid="tweet"][data-xbh-recorded="true"] {
+          box-shadow: inset 3px 0 0 rgba(29, 155, 240, 0.55) !important;
+          transition: box-shadow 0.25s ease !important;
+        }
+        html[data-theme="dark"] article[data-testid="tweet"][data-xbh-recorded="true"],
+        html[data-theme="dim"] article[data-testid="tweet"][data-xbh-recorded="true"] {
+          box-shadow: inset 3px 0 0 rgba(29, 155, 240, 0.7) !important;
+        }
+      `
+      : '';
+  }
+
+  private renderFloatingBadge(): void {
+    const existing = document.getElementById(BADGE_ID);
+    if (!this.settings.showFloatingBadge) {
+      existing?.remove();
+      return;
+    }
+
+    let pill = existing as HTMLButtonElement | null;
+    if (!pill) {
+      pill = document.createElement('button');
+      pill.id = BADGE_ID;
+      pill.type = 'button';
+      pill.title = 'Open X Browse History';
+      pill.addEventListener('click', () => this.onOpenHistory());
+      document.body.appendChild(pill);
+    }
+
+    const theme = document.documentElement.getAttribute('data-theme') || 'light';
+    const isLight = theme === 'light';
+
+    // Positioned bottom-left to stay clear of X's 2026 bottom-right Grok & Chat floating buttons
+    Object.assign(pill.style, {
+      position: 'fixed',
+      bottom: '16px',
+      left: '16px',
+      zIndex: '9998',
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: '6px',
+      padding: '6px 12px',
+      borderRadius: '9999px',
+      fontSize: '12px',
+      fontWeight: '600',
+      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+      cursor: 'pointer',
+      backdropFilter: 'blur(12px)',
+      transition: 'transform 0.15s ease, opacity 0.2s ease',
+      border: isLight ? '1px solid rgba(15, 20, 25, 0.12)' : '1px solid rgba(255, 255, 255, 0.14)',
+      backgroundColor: isLight ? 'rgba(255, 255, 255, 0.88)' : 'rgba(22, 24, 28, 0.88)',
+      color: isLight ? '#0f1419' : '#e7e9ea',
+      boxShadow: isLight
+        ? '0 4px 16px rgba(15, 20, 25, 0.08)'
+        : '0 4px 16px rgba(0, 0, 0, 0.45)',
+    });
+
+    const dotColor = this.settings.enabled ? '#1d9bf0' : '#71767b';
+    const statusText = this.settings.enabled
+      ? `History · ${this.sessionCount}`
+      : 'History · Paused';
+
+    pill.innerHTML = `<span style="width:7px;height:7px;border-radius:9999px;background:${dotColor};display:inline-block;"></span><span>${statusText}</span>`;
+  }
+}
