@@ -42,13 +42,35 @@ function openHistoryPage(): void {
   chrome.runtime.sendMessage({ type: 'OPEN_HISTORY_PAGE' }).catch(() => {});
 }
 
+async function hydrateRecentRecordedIds(): Promise<void> {
+  if (!chrome.runtime?.id || !observer) return;
+  try {
+    const res = await chrome.runtime.sendMessage({
+      type: 'GET_RECENT_RECORDED_IDS',
+      payload: { limit: 2000 },
+    });
+    if (res?.ok && Array.isArray(res.ids)) {
+      observer.seedKnownRecordedIds(res.ids);
+    }
+  } catch {
+    // Ignore if background is waking up or context invalidated
+  }
+}
+
 async function bootstrap(): Promise<void> {
   const settings = await loadSettings();
   observer = new HistoryObserver(settings, enqueueViewed, openHistoryPage);
   observer.start();
 
+  if (settings.persistRecordedMark) {
+    hydrateRecentRecordedIds();
+  }
+
   subscribeSettings((nextSettings) => {
     observer?.updateSettings(nextSettings);
+    if (nextSettings.persistRecordedMark) {
+      hydrateRecentRecordedIds();
+    }
   });
 
   window.addEventListener('pagehide', flushQueue);

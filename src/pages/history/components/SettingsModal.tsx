@@ -127,6 +127,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               />
             </label>
 
+            <label
+              className={`flex items-center justify-between gap-4 pl-3 border-l-2 border-white/10 ${
+                settings.showHighlightStripe ? 'cursor-pointer' : 'opacity-45 cursor-not-allowed'
+              }`}
+            >
+              <div>
+                <div className="font-medium text-zinc-100">保持已记录标记不消失</div>
+                <div className="text-xs text-zinc-500">
+                  往返滚动、虚拟列表重绘或刷新页面时，自动恢复近期（最近 2000 条）已记录推文的标记
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                disabled={!settings.showHighlightStripe}
+                checked={settings.persistRecordedMark}
+                onChange={(e) => onUpdate({ persistRecordedMark: e.target.checked })}
+                className="w-4 h-4 accent-sky-500"
+              />
+            </label>
+
             <label className="flex items-center justify-between gap-4 cursor-pointer">
               <div>
                 <div className="font-medium text-zinc-100">左下角轻量状态胶囊</div>

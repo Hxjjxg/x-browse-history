@@ -28,5 +28,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
+  if (message?.type === 'GET_RECENT_RECORDED_IDS') {
+    const limit = typeof message.payload?.limit === 'number' ? message.payload.limit : 2000;
+    HistoryRepository.getRecentIds(limit)
+      .then((ids) => sendResponse({ ok: true, ids }))
+      .catch((err) => sendResponse({ ok: false, ids: [], error: err?.message }));
+    return true;
+  }
+
   return false;
 });

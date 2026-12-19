@@ -31,6 +31,7 @@ export class HistoryObserver {
   private observedArticles = new WeakSet<Element>();
   private activeViews = new Map<Element, ActiveViewEntry>();
   private sessionRecordedIds = new Map<string, { recordedAt: number; textLen: number }>();
+  private knownRecordedIds = new Set<string>();
 
   private scanTimer: number | null = null;
   private urlCheckTimer: number | null = null;
@@ -107,13 +108,27 @@ export class HistoryObserver {
     this.activeViews.clear();
   }
 
+  seedKnownRecordedIds(ids: string[]): void {
+    for (const id of ids) {
+      if (id) this.knownRecordedIds.add(id);
+    }
+    if (this.settings.persistRecordedMark && this.settings.showHighlightStripe) {
+      this.reapplyPersistedMarks();
+    }
+  }
+
   updateSettings(next: HistorySettings): void {
     const wasEnabled = this.settings.enabled;
     const ratioChanged = this.settings.minVisibleRatio !== next.minVisibleRatio;
+    const persistChanged = this.settings.persistRecordedMark !== next.persistRecordedMark;
     this.settings = next;
 
     this.injectStyles();
     this.renderFloatingBadge();
+
+    if (persistChanged) {
+      this.reapplyPersistedMarks();
+    }
 
     if (!next.enabled && wasEnabled) {
       this.stop();
@@ -161,16 +176,48 @@ export class HistoryObserver {
     if (this.scanTimer !== null) window.clearTimeout(this.scanTimer);
     this.scanTimer = window.setTimeout(() => {
       this.attachArticles();
-    }, 200);
+    }, 80);
   }
 
   private attachArticles(): void {
-    if (!this.intersectionObserver || !this.settings.enabled) return;
     const articles = document.querySelectorAll('article[data-testid="tweet"]');
     for (const article of articles) {
-      if (!this.observedArticles.has(article)) {
+      // Immediately restore mark on newly mounted / virtual-list-recycled tweets
+      if (
+        this.settings.persistRecordedMark &&
+        this.settings.showHighlightStripe &&
+        article.getAttribute('data-xbh-recorded') !== 'true'
+      ) {
+        const fastId = DomExtractor.extractTweetIdFast(article);
+        if (fastId && this.knownRecordedIds.has(fastId)) {
+          article.setAttribute('data-xbh-recorded', 'true');
+        }
+      }
+
+      if (this.intersectionObserver && this.settings.enabled && !this.observedArticles.has(article)) {
         this.observedArticles.add(article);
         this.intersectionObserver.observe(article);
+      }
+    }
+  }
+
+  private reapplyPersistedMarks(): void {
+    const articles = document.querySelectorAll('article[data-testid="tweet"]');
+    for (const article of articles) {
+      if (!this.settings.persistRecordedMark) {
+        // When persistence is turned off, clear marks that were not recorded in this exact mounted node
+        const fastId = DomExtractor.extractTweetIdFast(article);
+        if (fastId && !this.sessionRecordedIds.has(fastId)) {
+          article.removeAttribute('data-xbh-recorded');
+        }
+        continue;
+      }
+
+      if (this.settings.showHighlightStripe && article.getAttribute('data-xbh-recorded') !== 'true') {
+        const fastId = DomExtractor.extractTweetIdFast(article);
+        if (fastId && this.knownRecordedIds.has(fastId)) {
+          article.setAttribute('data-xbh-recorded', 'true');
+        }
       }
     }
   }
@@ -237,9 +284,10 @@ export class HistoryObserver {
     const prevMeta = this.sessionRecordedIds.get(tweet.id);
     const dwellMs = Math.max(this.settings.minDwellMs, now - entry.startedAt);
 
-    // Mark visual stripe immediately
+    // Mark visual stripe immediately and remember in live known set
     entry.article.setAttribute('data-xbh-recorded', 'true');
     entry.committed = true;
+    this.knownRecordedIds.add(tweet.id);
 
     // Cooldown check: still allow immediate update if text grew significantly
     // (e.g., user clicked from X Article preview card into full article, or expanded "Show more")

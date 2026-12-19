@@ -93,6 +93,37 @@ export class DomExtractor {
     return null;
   }
 
+  /**
+   * Fast tweet ID lookup for re-applying recorded visual markers when X's virtual list recycles DOM.
+   */
+  static extractTweetIdFast(articleElement: Element): string | null {
+    const quoteContainer = this.findQuoteContainer(articleElement);
+    const links = Array.from(articleElement.querySelectorAll('a[href*="/status/"]')).filter(
+      (link) => !(quoteContainer && quoteContainer.contains(link))
+    );
+
+    for (const link of links) {
+      if (!link.querySelector('time')) continue;
+      const match = (link.getAttribute('href') || '').match(/\/status\/(\d+)/i);
+      if (match) return match[1];
+    }
+
+    for (const link of links) {
+      const href = link.getAttribute('href') || '';
+      if (/\/status\/\d+\/?(?:\?.*)?$/i.test(href)) {
+        const match = href.match(/\/status\/(\d+)/i);
+        if (match) return match[1];
+      }
+    }
+
+    for (const link of links) {
+      const match = (link.getAttribute('href') || '').match(/\/status\/(\d+)/i);
+      if (match) return match[1];
+    }
+
+    return null;
+  }
+
   static extractTweetFromElement(
     articleElement: Element,
     origin: string = 'https://x.com'

@@ -89,6 +89,7 @@ export interface HistorySettings {
   minVisibleRatio: number;
   recordStatusReplies: boolean;
   showHighlightStripe: boolean;
+  persistRecordedMark: boolean;
   showFloatingBadge: boolean;
   maxRecords: number;
 }
@@ -99,6 +100,7 @@ export const DEFAULT_HISTORY_SETTINGS: HistorySettings = {
   minVisibleRatio: 0.35,
   recordStatusReplies: true,
   showHighlightStripe: true,
+  persistRecordedMark: true,
   showFloatingBadge: true,
   maxRecords: 20000,
 };

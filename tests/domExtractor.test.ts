@@ -52,6 +52,7 @@ describe('DomExtractor (2026 X DOM fixtures)', () => {
 
     const tweet = DomExtractor.extractTweetFromElement(article, 'https://x.com');
     expect(tweet).not.toBeNull();
+    expect(DomExtractor.extractTweetIdFast(article)).toBe(tweet!.id);
     expect(tweet!.id).toBe('2134320324716224637');
     expect(tweet!.tweetUrl).toBe('https://x.com/hodu382759/status/2134320324716224637');
     expect(tweet!.publishedAt).toBe(Date.parse('2026-12-19T16:09:53.000Z'));
@@ -89,6 +90,7 @@ describe('DomExtractor (2026 X DOM fixtures)', () => {
 
     const tweet = DomExtractor.extractTweetFromElement(article, 'https://x.com');
     expect(tweet).not.toBeNull();
+    expect(DomExtractor.extractTweetIdFast(article)).toBe(tweet!.id);
     expect(tweet!.text).toBe('Hello world from 2026!');
   });
 
@@ -151,6 +153,7 @@ describe('DomExtractor (2026 X DOM fixtures)', () => {
 
     const tweet = DomExtractor.extractTweetFromElement(article, 'https://x.com');
     expect(tweet).not.toBeNull();
+    expect(DomExtractor.extractTweetIdFast(article)).toBe(tweet!.id);
     expect(tweet!.id).toBe('555555');
     expect(tweet!.authorHandle).toBe('mainuser');
     expect(tweet!.authorAvatarUrl).toBe('https://pbs.twimg.com/profile_images/111/main_bigger.jpg');
@@ -183,6 +186,7 @@ describe('DomExtractor (2026 X DOM fixtures)', () => {
 
     const tweet = DomExtractor.extractTweetFromElement(article, 'https://x.com');
     expect(tweet).not.toBeNull();
+    expect(DomExtractor.extractTweetIdFast(article)).toBe(tweet!.id);
     expect(tweet!.isLongform).toBe(true);
     expect(tweet!.isArticle).toBe(true);
     expect(tweet!.articleTitle).toBe('Deep Dive into 2026 X');

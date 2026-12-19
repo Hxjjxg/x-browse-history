@@ -134,6 +134,10 @@ export const HistoryRepository = {
     return db.history.orderBy('lastViewedAt').reverse().limit(limit).toArray();
   },
 
+  async getRecentIds(limit = 2000): Promise<string[]> {
+    return db.history.orderBy('lastViewedAt').reverse().limit(limit).primaryKeys();
+  },
+
   async toggleStar(id: string): Promise<boolean> {
     const existing = await db.history.get(id);
     if (!existing) return false;
