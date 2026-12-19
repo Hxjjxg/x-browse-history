@@ -25,6 +25,7 @@ import { HistoryCard } from './components/HistoryCard';
 import { SettingsModal } from './components/SettingsModal';
 
 type DateRangeFilter = 'all' | 'today' | '7d' | '30d';
+type ReplyFilter = 'all' | 'posts' | 'replies';
 type SortMode = 'lastViewedAt' | 'visitCount' | 'totalDwellMs' | 'publishedAt';
 
 const PAGE_FILTER_OPTIONS: Array<{ value: PageContextType | 'all'; label: string }> = [
@@ -42,6 +43,7 @@ export default function HistoryPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [dateRange, setDateRange] = useState<DateRangeFilter>('all');
   const [pageFilter, setPageFilter] = useState<PageContextType | 'all'>('all');
+  const [replyFilter, setReplyFilter] = useState<ReplyFilter>('all');
   const [onlyStarred, setOnlyStarred] = useState(false);
   const [onlyMedia, setOnlyMedia] = useState(false);
   const [sortBy, setSortBy] = useState<SortMode>('lastViewedAt');
@@ -64,7 +66,7 @@ export default function HistoryPage() {
 
   useEffect(() => {
     setDisplayLimit(50);
-  }, [searchQuery, dateRange, pageFilter, onlyStarred, onlyMedia, sortBy]);
+  }, [searchQuery, dateRange, pageFilter, replyFilter, onlyStarred, onlyMedia, sortBy]);
 
   const filteredRecords = useMemo(() => {
     const now = Date.now();
@@ -77,6 +79,9 @@ export default function HistoryPage() {
       if (onlyStarred && !r.isStarred) return false;
       if (onlyMedia && r.media.length === 0) return false;
       if (pageFilter !== 'all' && r.lastPageType !== pageFilter) return false;
+      const isReply = Boolean(r.isReply || r.replyFlag === 1 || r.replyToUser || r.parentTweetId);
+      if (replyFilter === 'posts' && isReply) return false;
+      if (replyFilter === 'replies' && !isReply) return false;
 
       if (dateRange === 'today' && r.lastViewedAt < startOfToday.getTime()) return false;
       if (dateRange === '7d' && r.lastViewedAt < now - 7 * 86_400_000) return false;
@@ -112,7 +117,7 @@ export default function HistoryPage() {
         return b.totalDwellMs - a.totalDwellMs || b.lastViewedAt - a.lastViewedAt;
       return (b.publishedAt || 0) - (a.publishedAt || 0);
     });
-  }, [allRecords, searchQuery, dateRange, pageFilter, onlyStarred, onlyMedia, sortBy]);
+  }, [allRecords, searchQuery, dateRange, pageFilter, replyFilter, onlyStarred, onlyMedia, sortBy]);
 
   const visibleRecords = useMemo(
     () => filteredRecords.slice(0, displayLimit),
@@ -241,6 +246,16 @@ export default function HistoryPage() {
               ))}
             </select>
 
+            <select
+              value={replyFilter}
+              onChange={(e) => setReplyFilter(e.target.value as ReplyFilter)}
+              className="h-10 px-3 rounded-xl bg-zinc-900 border border-white/10 text-xs text-zinc-200 focus:outline-none"
+            >
+              <option value="all">主帖 + 回复</option>
+              <option value="posts">仅看主帖</option>
+              <option value="replies">仅看回复</option>
+            </select>
+
             <div className="inline-flex items-center gap-1 h-10 px-2.5 rounded-xl bg-zinc-900 border border-white/10 text-xs text-zinc-300">
               <SlidersHorizontal size={13} className="text-zinc-500" />
               <select
@@ -300,13 +315,14 @@ export default function HistoryPage() {
                 ? '还没有浏览记录 — 打开 x.com 刷一会儿帖子吧'
                 : '当前筛选条件下没有匹配的浏览记录'}
             </p>
-            {(searchQuery || dateRange !== 'all' || pageFilter !== 'all' || onlyStarred || onlyMedia) && (
+            {(searchQuery || dateRange !== 'all' || pageFilter !== 'all' || replyFilter !== 'all' || onlyStarred || onlyMedia) && (
               <button
                 type="button"
                 onClick={() => {
                   setSearchQuery('');
                   setDateRange('all');
                   setPageFilter('all');
+                  setReplyFilter('all');
                   setOnlyStarred(false);
                   setOnlyMedia(false);
                 }}

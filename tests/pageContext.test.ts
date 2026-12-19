@@ -9,6 +9,8 @@ describe('pageContext', () => {
     const status = classifyPageContext('https://x.com/hodu382759/status/2134320324716224637');
     expect(status.pageType).toBe('status');
     expect(status.mainStatusId).toBe('2134320324716224637');
+    expect(status.mainStatusAuthor).toBe('hodu382759');
+    expect(status.mainStatusUrl).toBe('https://x.com/hodu382759/status/2134320324716224637');
 
     expect(classifyPageContext('https://x.com/search?q=ai').pageType).toBe('search');
     expect(classifyPageContext('https://x.com/i/bookmarks').pageType).toBe('bookmarks');

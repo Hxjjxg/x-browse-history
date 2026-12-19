@@ -40,6 +40,9 @@ export interface ExtractedTweet {
   cardTitle?: string;
   cardDomain?: string;
   replyToUser?: string;
+  isReply?: boolean;
+  parentTweetId?: string;
+  parentTweetUrl?: string;
   socialContext?: string;
   replyCount: number;
   retweetCount: number;
@@ -66,6 +69,7 @@ export interface HistoryRecord extends ExtractedTweet {
   isStarred: boolean;
   hasMedia: 0 | 1;
   starredFlag: 0 | 1;
+  replyFlag: 0 | 1;
 }
 
 export interface VisitLog {
@@ -91,7 +95,7 @@ export const DEFAULT_HISTORY_SETTINGS: HistorySettings = {
   enabled: true,
   minDwellMs: 600,
   minVisibleRatio: 0.35,
-  recordStatusReplies: false,
+  recordStatusReplies: true,
   showHighlightStripe: true,
   showFloatingBadge: true,
   maxRecords: 20000,

@@ -13,6 +13,23 @@ export class XBrowseHistoryDB extends Dexie {
         'id, lastViewedAt, firstViewedAt, publishedAt, authorHandle, lastPageType, visitCount, totalDwellMs, hasMedia, starredFlag',
       visitLogs: '++logId, tweetId, viewedAt, pageType',
     });
+
+    this.version(2)
+      .stores({
+        history:
+          'id, lastViewedAt, firstViewedAt, publishedAt, authorHandle, lastPageType, visitCount, totalDwellMs, hasMedia, starredFlag, replyFlag, parentTweetId',
+        visitLogs: '++logId, tweetId, viewedAt, pageType',
+      })
+      .upgrade((tx) =>
+        tx
+          .table('history')
+          .toCollection()
+          .modify((record: HistoryRecord) => {
+            const isReply = Boolean(record.isReply || record.replyToUser || record.parentTweetId);
+            record.isReply = isReply;
+            record.replyFlag = isReply ? 1 : 0;
+          })
+      );
   }
 }
 

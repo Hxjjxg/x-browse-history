@@ -44,6 +44,13 @@ export const HistoryRepository = {
             cardTitle: tweet.cardTitle || existing.cardTitle,
             cardDomain: tweet.cardDomain || existing.cardDomain,
             replyToUser: tweet.replyToUser || existing.replyToUser,
+            isReply: Boolean(tweet.isReply || existing.isReply || tweet.replyToUser || existing.replyToUser),
+            replyFlag:
+              tweet.isReply || existing.isReply || tweet.replyToUser || existing.replyToUser
+                ? 1
+                : 0,
+            parentTweetId: tweet.parentTweetId || existing.parentTweetId,
+            parentTweetUrl: tweet.parentTweetUrl || existing.parentTweetUrl,
             socialContext: tweet.socialContext || existing.socialContext,
             replyCount: Math.max(tweet.replyCount || 0, existing.replyCount || 0),
             retweetCount: Math.max(tweet.retweetCount || 0, existing.retweetCount || 0),
@@ -57,8 +64,10 @@ export const HistoryRepository = {
             lastPageUrl: pageUrl,
           });
         } else {
+          const isReply = Boolean(tweet.isReply || tweet.replyToUser || tweet.parentTweetId);
           const record: HistoryRecord = {
             ...tweet,
+            isReply,
             firstViewedAt: viewedAt,
             lastViewedAt: viewedAt,
             visitCount: 1,
@@ -68,6 +77,7 @@ export const HistoryRepository = {
             isStarred: false,
             hasMedia: (tweet.media?.length || 0) > 0 ? 1 : 0,
             starredFlag: 0,
+            replyFlag: isReply ? 1 : 0,
           };
           await db.history.put(record);
         }
@@ -185,11 +195,16 @@ export const HistoryRepository = {
 
     await db.transaction('rw', [db.history, db.visitLogs], async () => {
       if (records.length > 0) {
-        const normalized = records.map((r) => ({
-          ...r,
-          hasMedia: (r.media?.length || 0) > 0 ? (1 as const) : (0 as const),
-          starredFlag: r.isStarred ? (1 as const) : (0 as const),
-        }));
+        const normalized = records.map((r) => {
+          const isReply = Boolean(r.isReply || r.replyToUser || r.parentTweetId);
+          return {
+            ...r,
+            isReply,
+            hasMedia: (r.media?.length || 0) > 0 ? (1 as const) : (0 as const),
+            starredFlag: r.isStarred ? (1 as const) : (0 as const),
+            replyFlag: isReply ? (1 as const) : (0 as const),
+          };
+        });
         await db.history.bulkPut(normalized);
       }
       if (logs.length > 0) {

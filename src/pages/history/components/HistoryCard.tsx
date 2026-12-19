@@ -113,10 +113,25 @@ export const HistoryCard: React.FC<HistoryCardProps> = React.memo(
         </div>
 
         {/* Social Context / Reply To */}
-        {(record.socialContext || record.replyToUser) && (
-          <div className="text-xs text-zinc-500 flex items-center gap-2 -mt-1">
+        {(record.socialContext || record.isReply || record.replyToUser) && (
+          <div className="text-xs text-zinc-500 flex flex-wrap items-center gap-2 -mt-1">
+            {record.isReply && (
+              <span className="px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300 border border-violet-500/25 text-[10px] font-semibold">
+                回复
+              </span>
+            )}
             {record.socialContext && <span>{record.socialContext}</span>}
             {record.replyToUser && <span>回复 @{record.replyToUser}</span>}
+            {record.parentTweetUrl && (
+              <a
+                href={record.parentTweetUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-sky-400 hover:underline"
+              >
+                查看所属主帖 ↗
+              </a>
+            )}
           </div>
         )}
 

@@ -103,8 +103,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             <label className="flex items-center justify-between gap-4 cursor-pointer">
               <div>
-                <div className="font-medium text-zinc-100">详情页同时记录下方回复</div>
-                <div className="text-xs text-zinc-500">关闭时在 /status/ 页面仅记录主推文</div>
+                <div className="font-medium text-zinc-100">记录详情页下方的回复</div>
+                <div className="text-xs text-zinc-500">默认开启；关闭后在 /status/ 页面仅记录主推文</div>
               </div>
               <input
                 type="checkbox"

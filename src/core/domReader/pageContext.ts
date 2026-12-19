@@ -3,6 +3,8 @@ import type { PageContextType } from '../../shared/types';
 export interface PageContextInfo {
   pageType: PageContextType;
   mainStatusId: string | null;
+  mainStatusAuthor: string | null;
+  mainStatusUrl: string | null;
   pageUrl: string;
 }
 
@@ -25,43 +27,57 @@ const RESERVED_TOP_PATHS = new Set([
 
 export function classifyPageContext(urlString: string = window.location.href): PageContextInfo {
   let pathname = '/';
+  let origin = 'https://x.com';
   try {
-    pathname = new URL(urlString).pathname || '/';
+    const parsed = new URL(urlString);
+    pathname = parsed.pathname || '/';
+    origin = parsed.origin || 'https://x.com';
   } catch {
     pathname = window.location.pathname || '/';
   }
 
-  const statusMatch = pathname.match(/\/status\/(\d+)/);
+  const statusMatch = pathname.match(/^\/([^/]+)\/status\/(\d+)/i);
   if (statusMatch) {
+    const author = statusMatch[1] === 'i' ? null : statusMatch[1];
+    const id = statusMatch[2];
     return {
       pageType: 'status',
-      mainStatusId: statusMatch[1],
+      mainStatusId: id,
+      mainStatusAuthor: author,
+      mainStatusUrl: `${origin}/${statusMatch[1]}/status/${id}`,
       pageUrl: urlString,
     };
   }
 
+  const base = {
+    mainStatusId: null,
+    mainStatusAuthor: null,
+    mainStatusUrl: null,
+    pageUrl: urlString,
+  };
+
   if (pathname === '/' || pathname === '/home') {
-    return { pageType: 'home', mainStatusId: null, pageUrl: urlString };
+    return { ...base, pageType: 'home' };
   }
   if (pathname.startsWith('/search')) {
-    return { pageType: 'search', mainStatusId: null, pageUrl: urlString };
+    return { ...base, pageType: 'search' };
   }
   if (pathname.startsWith('/explore')) {
-    return { pageType: 'explore', mainStatusId: null, pageUrl: urlString };
+    return { ...base, pageType: 'explore' };
   }
   if (pathname.startsWith('/i/bookmarks') || pathname.startsWith('/bookmarks')) {
-    return { pageType: 'bookmarks', mainStatusId: null, pageUrl: urlString };
+    return { ...base, pageType: 'bookmarks' };
   }
   if (pathname.includes('/lists')) {
-    return { pageType: 'lists', mainStatusId: null, pageUrl: urlString };
+    return { ...base, pageType: 'lists' };
   }
 
   const firstSegment = pathname.split('/').filter(Boolean)[0]?.toLowerCase();
   if (firstSegment && !RESERVED_TOP_PATHS.has(firstSegment)) {
-    return { pageType: 'profile', mainStatusId: null, pageUrl: urlString };
+    return { ...base, pageType: 'profile' };
   }
 
-  return { pageType: 'other', mainStatusId: null, pageUrl: urlString };
+  return { ...base, pageType: 'other' };
 }
 
 export function shouldRecordOnPage(

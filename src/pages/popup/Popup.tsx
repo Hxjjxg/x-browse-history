@@ -161,6 +161,11 @@ export default function Popup() {
                   {item.authorName}
                 </span>
                 <span className="text-[11px] text-zinc-500 truncate">@{item.authorHandle}</span>
+                {item.isReply && (
+                  <span className="px-1 py-0.2 rounded bg-violet-500/15 text-violet-300 text-[9px] font-semibold shrink-0">
+                    回复
+                  </span>
+                )}
                 {item.isStarred && <Star size={11} className="text-amber-400 fill-amber-400 shrink-0" />}
               </div>
               <span className="text-[10px] text-zinc-500 shrink-0 flex items-center gap-1">

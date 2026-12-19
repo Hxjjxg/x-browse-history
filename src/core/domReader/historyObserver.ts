@@ -213,6 +213,20 @@ export class HistoryObserver {
       return;
     }
 
+    // Tag replies viewed under a status thread with parent post reference
+    if (context.pageType === 'status' && context.mainStatusId && tweet.id !== context.mainStatusId) {
+      tweet.isReply = true;
+      tweet.parentTweetId = context.mainStatusId;
+      if (context.mainStatusUrl) {
+        tweet.parentTweetUrl = context.mainStatusUrl;
+      }
+      if (!tweet.replyToUser && context.mainStatusAuthor) {
+        tweet.replyToUser = context.mainStatusAuthor;
+      }
+    } else if (tweet.replyToUser) {
+      tweet.isReply = true;
+    }
+
     const now = Date.now();
     const lastSeen = this.sessionRecordedIds.get(tweet.id) || 0;
     const dwellMs = Math.max(this.settings.minDwellMs, now - entry.startedAt);
