@@ -49,6 +49,8 @@ export default function Popup() {
           ? all.filter(
               (r) =>
                 r.text.toLowerCase().includes(q) ||
+                (r.articleTitle || '').toLowerCase().includes(q) ||
+                (r.cardTitle || '').toLowerCase().includes(q) ||
                 r.authorHandle.toLowerCase().includes(q) ||
                 r.authorName.toLowerCase().includes(q)
             )
@@ -181,9 +183,31 @@ export default function Popup() {
                 />
               </span>
             </div>
-            <p className="text-xs text-zinc-300 line-clamp-2 leading-relaxed">
-              {item.text || (item.media.length > 0 ? `[${item.media.length} 个媒体]` : '(引用推文)')}
-            </p>
+            {item.articleTitle ? (
+              <div className="space-y-0.5">
+                <div className="text-xs font-bold text-white line-clamp-1">
+                  {item.articleTitle}
+                </div>
+                {(() => {
+                  const body = item.text.startsWith(item.articleTitle)
+                    ? item.text.slice(item.articleTitle.length).trim()
+                    : item.text;
+                  return body ? (
+                    <p className="text-[11px] text-zinc-400 line-clamp-1 leading-relaxed">{body}</p>
+                  ) : null;
+                })()}
+              </div>
+            ) : (
+              <p className="text-xs text-zinc-300 line-clamp-2 leading-relaxed">
+                {item.text ||
+                  item.cardTitle ||
+                  (item.quotedTweet?.text
+                    ? `引用 @${item.quotedTweet.authorHandle || 'unknown'}: ${item.quotedTweet.text}`
+                    : item.media.length > 0
+                    ? `[${item.media.length} 个媒体]`
+                    : '(引用推文)')}
+              </p>
+            )}
           </a>
         ))}
 
