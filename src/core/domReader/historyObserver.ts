@@ -11,6 +11,56 @@ interface ActiveViewEntry {
 
 const STYLE_ID = 'x-browse-history-styles';
 const BADGE_ID = 'x-browse-history-floating-pill';
+const PILL_POS_STORAGE_KEY = 'xbh_floating_pill_pos_v1';
+
+interface SavedPillPos {
+  left: number;
+  top: number;
+}
+
+function isXDarkTheme(): boolean {
+  const attr = document.documentElement.getAttribute('data-theme');
+  if (attr === 'dark' || attr === 'dim') return true;
+  if (attr === 'light') return false;
+
+  const colorScheme = document.documentElement.style.colorScheme || '';
+  if (colorScheme.includes('dark')) return true;
+
+  if (document.body) {
+    const bg = window.getComputedStyle(document.body).backgroundColor;
+    const match = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+    if (match) {
+      const r = parseInt(match[1], 10);
+      const g = parseInt(match[2], 10);
+      const b = parseInt(match[3], 10);
+      const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+      return luminance < 128;
+    }
+  }
+  return false;
+}
+
+function loadSavedPillPos(): SavedPillPos | null {
+  try {
+    const raw = window.localStorage.getItem(PILL_POS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (typeof parsed?.left === 'number' && typeof parsed?.top === 'number') {
+      return { left: parsed.left, top: parsed.top };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function savePillPos(pos: SavedPillPos): void {
+  try {
+    window.localStorage.setItem(PILL_POS_STORAGE_KEY, JSON.stringify(pos));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 /**
  * DOM + Viewport History Observer for X (2026 UI)
@@ -323,15 +373,14 @@ export class HistoryObserver {
       document.head.appendChild(style);
     }
 
+    const dark = isXDarkTheme();
+    const stripeColor = dark ? 'rgba(29, 155, 240, 0.72)' : 'rgba(29, 155, 240, 0.55)';
+
     style.textContent = this.settings.showHighlightStripe
       ? `
         article[data-testid="tweet"][data-xbh-recorded="true"] {
-          box-shadow: inset 3px 0 0 rgba(29, 155, 240, 0.55) !important;
+          box-shadow: inset 3px 0 0 ${stripeColor} !important;
           transition: box-shadow 0.25s ease !important;
-        }
-        html[data-theme="dark"] article[data-testid="tweet"][data-xbh-recorded="true"],
-        html[data-theme="dim"] article[data-testid="tweet"][data-xbh-recorded="true"] {
-          box-shadow: inset 3px 0 0 rgba(29, 155, 240, 0.7) !important;
         }
       `
       : '';
@@ -349,19 +398,88 @@ export class HistoryObserver {
       pill = document.createElement('button');
       pill.id = BADGE_ID;
       pill.type = 'button';
-      pill.title = 'Open X Browse History';
-      pill.addEventListener('click', () => this.onOpenHistory());
+      pill.title = '打开 X 浏览历史（可拖动调整位置）';
+
+      let dragMoved = false;
+      let startX = 0;
+      let startY = 0;
+      let originLeft = 0;
+      let originTop = 0;
+
+      pill.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        dragMoved = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        const rect = pill!.getBoundingClientRect();
+        originLeft = rect.left;
+        originTop = rect.top;
+        pill!.setPointerCapture(e.pointerId);
+      });
+
+      pill.addEventListener('pointermove', (e) => {
+        if (!pill!.hasPointerCapture(e.pointerId)) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (!dragMoved && Math.hypot(dx, dy) < 5) return;
+        dragMoved = true;
+
+        const rect = pill!.getBoundingClientRect();
+        const maxLeft = Math.max(8, window.innerWidth - rect.width - 8);
+        const maxTop = Math.max(8, window.innerHeight - rect.height - 8);
+        const nextLeft = Math.min(maxLeft, Math.max(8, originLeft + dx));
+        const nextTop = Math.min(maxTop, Math.max(8, originTop + dy));
+
+        pill!.style.left = `${Math.round(nextLeft)}px`;
+        pill!.style.top = `${Math.round(nextTop)}px`;
+        pill!.style.right = 'auto';
+        pill!.style.bottom = 'auto';
+      });
+
+      pill.addEventListener('pointerup', (e) => {
+        if (pill!.hasPointerCapture(e.pointerId)) {
+          pill!.releasePointerCapture(e.pointerId);
+        }
+        if (dragMoved) {
+          const rect = pill!.getBoundingClientRect();
+          savePillPos({ left: Math.round(rect.left), top: Math.round(rect.top) });
+        }
+      });
+
+      pill.addEventListener('click', (e) => {
+        if (dragMoved) {
+          e.preventDefault();
+          e.stopPropagation();
+          dragMoved = false;
+          return;
+        }
+        this.onOpenHistory();
+      });
+
       document.body.appendChild(pill);
     }
 
-    const theme = document.documentElement.getAttribute('data-theme') || 'light';
-    const isLight = theme === 'light';
+    const isLight = !isXDarkTheme();
+    const savedPos = loadSavedPillPos();
 
-    // Positioned bottom-left to stay clear of X's 2026 bottom-right Grok & Chat floating buttons
+    const positionStyle: Partial<CSSStyleDeclaration> = savedPos
+      ? {
+          left: `${Math.min(Math.max(8, savedPos.left), Math.max(8, window.innerWidth - 130))}px`,
+          top: `${Math.min(Math.max(8, savedPos.top), Math.max(8, window.innerHeight - 44))}px`,
+          right: 'auto',
+          bottom: 'auto',
+        }
+      : {
+          // Bottom-right beside X's 2026 Grok/Chat buttons, staying clear of both the left account switcher and right floating buttons
+          bottom: '16px',
+          right: '88px',
+          left: 'auto',
+          top: 'auto',
+        };
+
     Object.assign(pill.style, {
       position: 'fixed',
-      bottom: '16px',
-      left: '16px',
+      ...positionStyle,
       zIndex: '9998',
       display: 'inline-flex',
       alignItems: 'center',
@@ -372,8 +490,10 @@ export class HistoryObserver {
       fontWeight: '600',
       fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
       cursor: 'pointer',
+      userSelect: 'none',
+      touchAction: 'none',
       backdropFilter: 'blur(12px)',
-      transition: 'transform 0.15s ease, opacity 0.2s ease',
+      transition: 'opacity 0.2s ease',
       border: isLight ? '1px solid rgba(15, 20, 25, 0.12)' : '1px solid rgba(255, 255, 255, 0.14)',
       backgroundColor: isLight ? 'rgba(255, 255, 255, 0.88)' : 'rgba(22, 24, 28, 0.88)',
       color: isLight ? '#0f1419' : '#e7e9ea',
